@@ -31,3 +31,22 @@ iframe,video{width:100%;aspect-ratio:16/9;border:0;background:#000;border-radius
 .item{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--ln);padding:8px 0}
 #res{display:flex;gap:8px;overflow-x:auto}#res button{flex:0 0 96px;padding:4px;font-size:.75rem}#res img{width:100%}
 .empty{column-span:all;text-align:center;color:var(--mut);padding:80px 16px}h3{margin-top:16px}p.mut{color:var(--mut);font-size:.85rem}
+.side{position:fixed;inset:0 auto 0 0;width:76px;background:var(--bg);z-index:6;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:8px}
+.side button{border:0;background:none;padding:8px 0;font-size:.68rem;color:var(--mut)}.side span{display:block;font-size:1.35rem;color:var(--tx)}
+body.app{padding-left:76px}
+.arrows{display:flex;gap:8px;align-self:flex-end}
+.sec{padding:22px 4vw 0;position:relative}.sec h3{margin:0 0 12px;display:flex;gap:8px;align-items:center}.sec h3 button{padding:2px 12px}.sec h3 button:first-of-type{margin-left:auto}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(135px,17vw,208px);gap:12px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding-bottom:4px}
+.strip>*{scroll-snap-align:start;min-width:0}.strip .c{margin:0;background:none}
+.strip .c img,.strip .ph{aspect-ratio:2/3;object-fit:cover;border-radius:10px}
+.pos{position:relative;display:block}.badges{position:absolute;top:8px;left:8px;display:flex;gap:4px}
+.badges i{font:600 .7rem sans-serif;background:var(--ac);color:#fff;border-radius:5px;padding:3px 7px}
+.top{grid-auto-columns:clamp(200px,24vw,290px)}
+.top>a{display:grid;grid-template-columns:38% 62%;align-items:end}
+.top b{font-size:clamp(5rem,10vw,8.5rem);line-height:.8;color:var(--bg);-webkit-text-stroke:2px var(--tx);text-align:right;margin-right:-10px;position:relative;z-index:1}
+.top img,.top .ph{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px}
+.wide{grid-auto-columns:clamp(240px,27vw,340px)}
+.wide a,.gen button{aspect-ratio:16/10;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:18px;border-radius:12px;border:0;text-align:left}
+.wide a{background:linear-gradient(0deg,#000c,#0000 65%),var(--bk) center/cover,var(--card)}
+.gen{grid-auto-columns:175px}.gen button{color:#fff;font-weight:600;background:hsl(var(--h) 65% 42%)}
+@media(max-width:720px){.side{inset:auto 0 0;width:auto;flex-direction:row;justify-content:space-around;padding:4px}body.app{padding-left:0;padding-bottom:80px}}
