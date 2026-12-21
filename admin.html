@@ -23,6 +23,7 @@
     <input name="img" placeholder="URL de la imagen o póster">
     <input name="backdrop" placeholder="URL del banner horizontal (portada)">
     <div class="row"><input name="year" placeholder="Año"><input name="rating" placeholder="Nota"><input name="genres" placeholder="Géneros, separados por coma"></div>
+    <input name="badges" placeholder="Etiquetas del póster: 4K, NUEVO, Sub">
     <textarea name="desc" rows="3" placeholder="Descripción"></textarea>
     <textarea name="media" rows="9" placeholder="Lista de reproducción, un video por línea:&#10;# Temporada 1&#10;Episodio 1 | https://youtu.be/ID&#10;Episodio 2 | enlace | enlace de respaldo&#10;Episodio 3 | &lt;iframe src=...&gt;&lt;/iframe&gt;"></textarea>
     <div class="row"><button class="pri">Guardar publicación</button><button type="button" id="new">Limpiar</button></div>
@@ -71,7 +72,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button'); if(!t) return;
   if(t.dataset.edit){
     const p=posts.find(x=>x.id===t.dataset.edit); editing=p.id;
-    for(const k of ['title','cat','img','desc','media','backdrop','year','rating','genres']) $('#form').elements[k].value=p[k]||'';
+    for(const k of ['title','cat','img','desc','media','backdrop','year','rating','genres','badges']) $('#form').elements[k].value=p[k]||'';
     $('#ftitle').textContent='Editar publicación'; $('#ftitle').scrollIntoView();
   }
   if(t.dataset.del&&t.textContent==='Borrar'){t.textContent='¿Seguro?';return}
