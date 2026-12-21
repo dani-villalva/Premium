@@ -12,6 +12,7 @@
 <header><a class="logo" href="#">Mosaico</a><input id="q" type="search" placeholder="Buscar películas y series" aria-label="Buscar"></header>
 <div id="home"><div id="hero"></div><div id="rows"></div><nav id="cats"></nav><main class="grid" id="grid"></main></div>
 <div id="watch"></div>
+<footer><strong class="logo">Mosaico</strong><span>Tu catálogo de películas y series.</span><span>Datos e imágenes: TMDB. Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</span></footer>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
@@ -57,11 +58,16 @@ const art=p=>web(p.img)?`<img loading="lazy" src="${esc(p.img)}" alt="${esc(p.ti
 const card=p=>`<a class="c" href="#${esc(p.id)}"><span class="pos">${art(p)}${badges(p)}</span><b>${esc(p.title)}</b><small>${esc([p.year,p.cat].filter(Boolean).join(', '))}</small></a>`;
 const genresOf=p=>(p.genres||'').split(',').map(x=>x.trim()).filter(Boolean);
 const row=(title,cls,items)=>items.length?`<section class="sec"><h3>${title}<button data-scroll="-1" aria-label="Anterior">‹</button><button data-scroll="1" aria-label="Siguiente">›</button></h3><div class="strip ${cls}">${items.join('')}</div></section>`:'';
+const listBtn=p=>`<button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button>`;
+const trend=p=>`<div class="tc" ${bg(p.backdrop||p.img)}><a href="#${esc(p.id)}">${badges(p)}<strong>${esc(p.title)}</strong><small>${esc([p.rating&&'★ '+p.rating,p.year,genresOf(p).slice(0,2).join(', ')].filter(Boolean).join('  '))}</small></a><div class="acts">${listBtn(p)}</div></div>`;
+const spot=p=>p?`<div class="hero spot" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><p>${esc(p.desc)}</p><div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a>${listBtn(p)}</div></div>`:'';
 function rows(){
   const top=posts.filter(p=>+p.rating).sort((a,b)=>b.rating-a.rating).slice(0,10);
   const genres=[...new Set(posts.flatMap(genresOf))];
-  $('#rows').innerHTML=row('Agregados recientemente','',posts.slice(0,15).map(card))
+  $('#rows').innerHTML=row('En tendencia','trend',posts.slice(0,10).map(trend))
+  +row('Agregados recientemente','',posts.slice(0,15).map(card))
   +row('Top 10 por nota','top',top.map((p,i)=>`<a href="#${esc(p.id)}" aria-label="${esc(p.title)}"><b>${i+1}</b>${art(p)}</a>`))
+  +spot(top[0])
   +row('Series','wide',posts.filter(p=>p.cat==='Series').map(p=>`<a href="#${esc(p.id)}" ${bg(p.backdrop||p.img)}><strong>${esc(p.title)}</strong><small>${playlist(p.media).length} temporada(s)</small></a>`))
   +row('Géneros','gen',genres.map((g,i)=>`<button data-cat="${esc(g)}" style="--h:${(i*67+255)%360}">${esc(g)}<small>${posts.filter(p=>genresOf(p).includes(g)).length} título(s)</small></button>`));
 }
@@ -69,8 +75,8 @@ function rows(){
 function hero(){
   const top=posts.slice(0,6),p=top[slide];
   $('#hero').innerHTML=p?`<div class="hero" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><div class="row">${tags(p)}</div><p>${esc(p.desc)}</p>
-  <div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button></div>
-  <div class="arrows"><button data-slide="${(slide+top.length-1)%top.length}" aria-label="Anterior">‹</button><button data-slide="${(slide+1)%top.length}" aria-label="Siguiente">›</button></div></div>`:'';
+  <div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a><button data-info="1">Más info</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button></div>
+  <div class="thumbs">${top.map((x,i)=>`<button data-slide="${i}" class="${i===slide?'on':''}" ${bg(x.backdrop||x.img)} aria-label="${esc(x.title)}"></button>`).join('')}</div></div>`:'';
 }
 function grid(){
   const q=$('#q').value.toLowerCase();
@@ -101,7 +107,7 @@ function route(){
   seasons=playlist(p.media);s=e=server=0;
   const rel=posts.filter(x=>x.cat===p.cat&&x.id!==p.id).slice(0,8);
   $('#watch').innerHTML=`<div class="watch"><aside>${web(p.img)?`<img src="${esc(p.img)}" alt="">`:''}<h2>${esc(p.title)}</h2><div class="row">${tags(p)}</div><p>${esc(p.desc)}</p></aside>
-  <section>${seasons.length?`<div id="pl"></div><h3 id="now"></h3><div class="row"><button class="pri" id="next">Siguiente ▶▶</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button><a class="btn" id="ext" target="_blank" rel="noopener">Abrir fuera</a></div><div class="row" id="srv"></div>
+  <section>${seasons.length?`<div id="pl"></div><h3 id="now"></h3><div class="row"><button class="pri" id="next">Siguiente ▶▶</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button><a class="btn" id="ext" target="_blank" rel="noopener">Abrir fuera</a><button data-share="1">Compartir</button></div><div class="row" id="srv"></div>
   <select id="season" aria-label="Temporada">${seasons.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select><div class="eps" id="eps"></div>`:'<p>Este título aún no tiene videos.</p>'}</section></div>
   ${rel.length?`<nav><h3>Relacionados</h3></nav><div class="grid">${rel.map(card).join('')}</div>`:''}`;
   if(seasons.length){show();$('#next').onclick=next;$('#season').onchange=ev=>{s=+ev.target.value;e=server=0;show()}}
@@ -111,6 +117,8 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('button'); if(!t) return;
   const d=t.dataset;
   if(d.cat){cat=d.cat;$('#q').value='';if(location.hash)location.hash='';setTimeout(()=>{grid();cat==='Todo'?scrollTo(0,0):$('#cats').scrollIntoView()},50)}
+  if(d.info){const x=$('#hero p');x.style.display=x.style.display?'':'block'}
+  if(d.share){const u=location.href;navigator.share?navigator.share({url:u}).catch(()=>{}):navigator.clipboard?.writeText(u).then(()=>t.textContent='Enlace copiado')}
   if(d.find){scrollTo(0,0);$('#q').focus()}
   if(d.scroll){const x=t.closest('.sec').querySelector('.strip');x.scrollBy({left:d.scroll*x.clientWidth*.85,behavior:'smooth'})}
   if(d.slide){slide=+d.slide;hero()}
