@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mosaico: administrador</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Mosaico: administrador</h1><a class="ver" href="index.html">Ver la web</a></header>
+<div class="wrap">
+  <h3>Buscar en TMDB</h3>
+  <div class="f">
+    <input id="key" type="password" placeholder="Tu API Key de TMDB (v3)">
+    <div class="row"><input id="tq" placeholder="Película o serie"><button id="tbtn">Buscar</button></div>
+    <div id="res"></div>
+  </div>
+
+  <h3 id="ftitle">Nueva publicación</h3>
+  <form id="form" class="f">
+    <input name="title" placeholder="Título" required>
+    <input name="cat" placeholder="Categoría (ej. Películas)">
+    <input name="img" placeholder="URL de la imagen o póster">
+    <input name="backdrop" placeholder="URL del banner horizontal (portada)">
+    <div class="row"><input name="year" placeholder="Año"><input name="rating" placeholder="Nota"><input name="genres" placeholder="Géneros, separados por coma"></div>
+    <textarea name="desc" rows="3" placeholder="Descripción"></textarea>
+    <textarea name="media" rows="9" placeholder="Lista de reproducción, un video por línea:&#10;# Temporada 1&#10;Episodio 1 | https://youtu.be/ID&#10;Episodio 2 | enlace | enlace de respaldo&#10;Episodio 3 | &lt;iframe src=...&gt;&lt;/iframe&gt;"></textarea>
+    <div class="row"><button class="pri">Guardar publicación</button><button type="button" id="new">Limpiar</button></div>
+  </form>
+  <div id="list"></div>
+
+  <h3>Publicar cambios</h3>
+  <p class="mut">Lo que guardas queda en este navegador. Para que lo vean los visitantes, súbelo a GitHub.</p>
+  <div class="f">
+    <input id="repo" placeholder="usuario/repositorio">
+    <input id="token" type="password" placeholder="Token de GitHub (Contents: lectura y escritura)">
+    <div class="row">
+      <button id="push" class="pri">Publicar en GitHub</button>
+      <button id="reset">Descartar borrador</button>
+      <button id="exp">Descargar database.json</button>
+      <label>Importar <input id="imp" type="file" accept=".json"></label>
+    </div>
+    <p id="msg" role="status"></p>
+  </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const web=u=>/^https?:\/\//i.test(u)?u:'';
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+let posts=[],editing=null;
+
+async function load(){
+  try{
+    const draft=store.get('posts');
+    if(draft){posts=JSON.parse(draft);$('#msg').textContent='Tienes un borrador sin publicar.'}
+    else{
+      const r=await fetch('database.json',{cache:'no-store'});
+      if(!r.ok) throw 0;
+      posts=await r.json();
+    }
+  }catch{$('#msg').textContent='No se pudo cargar database.json. Recarga antes de publicar.'}
+  render();
+}
+function save(){store.set('posts',JSON.stringify(posts));render()}
+function render(){
+  $('#list').innerHTML=posts.map(p=>`<div class="item"><span>${esc(p.title)}</span><span><button data-edit="${esc(p.id)}">Editar</button> <button data-del="${esc(p.id)}">Borrar</button></span></div>`).join('');
+}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.edit){
+    const p=posts.find(x=>x.id===t.dataset.edit); editing=p.id;
+    for(const k of ['title','cat','img','desc','media','backdrop','year','rating','genres']) $('#form').elements[k].value=p[k]||'';
+    $('#ftitle').textContent='Editar publicación'; $('#ftitle').scrollIntoView();
+  }
+  if(t.dataset.del&&t.textContent==='Borrar'){t.textContent='¿Seguro?';return}
+  if(t.dataset.del){posts=posts.filter(p=>p.id!==t.dataset.del);save()}
+});
+function clearForm(){editing=null;$('#form').reset();$('#ftitle').textContent='Nueva publicación'}
+$('#new').onclick=clearForm;
+$('#form').onsubmit=e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(e.target));
+  const i=posts.findIndex(p=>p.id===editing);
+  if(i>=0) posts[i]={...posts[i],...d}; else posts.unshift({id:String(Date.now()),...d});
+  clearForm(); save();
+};
+for(const k of ['key','repo','token']){
+  const el=$('#'+k), s=k==='token'?null:store.get(k);
+  if(s) el.value=s;
+  el.onchange=()=>{if(k!=='token')store.set(k,el.value.trim())};
+}
+
+/* TMDB */
+$('#tbtn').onclick=async()=>{
+  const key=$('#key').value.trim(), box=$('#res');
+  if(!key){box.textContent='Escribe tu API Key primero.';return}
+  try{
+    const r=await fetch(`https://api.themoviedb.org/3/search/multi?language=es-ES&api_key=${encodeURIComponent(key)}&query=${encodeURIComponent($('#tq').value)}`);
+    if(!r.ok) throw 0;
+    const list=(await r.json()).results.filter(x=>x.media_type!=='person');
+    box.innerHTML=list.length?'':'Sin resultados.';
+    for(const x of list){
+      const b=document.createElement('button'), img=x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:'';
+      b.type='button';
+      b.innerHTML=`${img?`<img src="${esc(img)}" alt="">`:''}${esc(x.title||x.name)}`;
+      b.onclick=async()=>{
+        clearForm();
+        const f=$('#form').elements;
+        f.title.value=x.title||x.name; f.img.value=img; f.desc.value=x.overview||'';
+        f.cat.value=x.media_type==='tv'?'Series':'Películas';
+        f.backdrop.value=x.backdrop_path?'https://image.tmdb.org/t/p/w1280'+x.backdrop_path:'';
+        f.year.value=(x.release_date||x.first_air_date||'').slice(0,4);
+        f.rating.value=x.vote_average?x.vote_average.toFixed(1):'';
+        f.media.focus();
+        try{
+          const d=await (await fetch(`https://api.themoviedb.org/3/${x.media_type}/${x.id}?language=es-ES&api_key=${encodeURIComponent(key)}`)).json();
+          f.genres.value=(d.genres||[]).map(g=>g.name).join(', ');
+        }catch{}
+      };
+      box.append(b);
+    }
+  }catch{box.textContent='No se pudo buscar. Revisa la API Key y tu conexión.'}
+};
+
+/* Exportar, importar y publicar */
+$('#exp').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(posts,null,2)],{type:'application/json'}));
+  a.download='database.json'; a.click();
+};
+$('#imp').onchange=async e=>{
+  try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;posts=d;save();$('#msg').textContent='Importado.'}
+  catch{$('#msg').textContent='Ese archivo no es un database.json válido.'}
+};
+$('#push').onclick=async()=>{
+  const msg=$('#msg'), url=`https://api.github.com/repos/${$('#repo').value.trim()}/contents/database.json`;
+  const headers={Authorization:'Bearer '+$('#token').value.trim(),Accept:'application/vnd.github+json'};
+  msg.textContent='Publicando…';
+  try{
+    const old=await fetch(url,{headers,cache:'no-store'});
+    if(!old.ok&&old.status!==404) throw old.status;
+    const sha=old.ok?(await old.json()).sha:undefined;
+    let bin=''; for(const b of new TextEncoder().encode(JSON.stringify(posts,null,2))) bin+=String.fromCharCode(b);
+    const r=await fetch(url,{method:'PUT',headers,body:JSON.stringify({message:'Actualizar contenido',content:btoa(bin),sha})});
+    if(!r.ok) throw r.status;
+    try{localStorage.removeItem('posts')}catch{}
+    msg.textContent='Publicado. GitHub Pages tarda un par de minutos en actualizar.';
+  }catch(err){msg.textContent=`No se pudo publicar (${err}). Revisa el repositorio y el token.`}
+};
+$('#reset').onclick=()=>{
+  try{localStorage.removeItem('posts')}catch{}
+  clearForm(); $('#msg').textContent=''; load();
+};
+load();
+</script>
+</body>
+</html>
