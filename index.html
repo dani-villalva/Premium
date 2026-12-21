@@ -7,9 +7,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="app">
+<aside class="side"><button data-cat="Todo"><span aria-hidden="true">⌂</span>Inicio</button><button data-find="1"><span aria-hidden="true">⌕</span>Buscar</button><button data-cat="Películas"><span aria-hidden="true">🎬</span>Películas</button><button data-cat="Series"><span aria-hidden="true">📺</span>Series</button><button data-cat="Mi lista"><span aria-hidden="true">♥</span>Mi lista</button></aside>
 <header><a class="logo" href="#">Mosaico</a><input id="q" type="search" placeholder="Buscar películas y series" aria-label="Buscar"></header>
-<div id="home"><div id="hero"></div><nav id="cats"></nav><main class="grid" id="grid"></main></div>
+<div id="home"><div id="hero"></div><div id="rows"></div><nav id="cats"></nav><main class="grid" id="grid"></main></div>
 <div id="watch"></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -51,19 +52,32 @@ function player(u){
 }
 
 const tags=p=>[p.rating&&'★ '+p.rating,p.year,...(p.genres||p.cat||'').split(',')].filter(Boolean).map(t=>`<span class="tag">${esc(t)}</span>`).join('');
-const card=p=>`<a class="c" href="#${esc(p.id)}">${web(p.img)?`<img loading="lazy" src="${esc(p.img)}" alt="">`:'<span class="ph"></span>'}<b>${esc(p.title)}</b><small>${esc(p.cat)}</small></a>`;
+const badges=p=>`<span class="badges">${(p.badges||'').split(',').filter(x=>x.trim()).map(x=>`<i>${esc(x.trim())}</i>`).join('')}</span>`;
+const art=p=>web(p.img)?`<img loading="lazy" src="${esc(p.img)}" alt="${esc(p.title)}">`:'<span class="ph"></span>';
+const card=p=>`<a class="c" href="#${esc(p.id)}"><span class="pos">${art(p)}${badges(p)}</span><b>${esc(p.title)}</b><small>${esc([p.year,p.cat].filter(Boolean).join(', '))}</small></a>`;
+const genresOf=p=>(p.genres||'').split(',').map(x=>x.trim()).filter(Boolean);
+const row=(title,cls,items)=>items.length?`<section class="sec"><h3>${title}<button data-scroll="-1" aria-label="Anterior">‹</button><button data-scroll="1" aria-label="Siguiente">›</button></h3><div class="strip ${cls}">${items.join('')}</div></section>`:'';
+function rows(){
+  const top=posts.filter(p=>+p.rating).sort((a,b)=>b.rating-a.rating).slice(0,10);
+  const genres=[...new Set(posts.flatMap(genresOf))];
+  $('#rows').innerHTML=row('Agregados recientemente','',posts.slice(0,15).map(card))
+  +row('Top 10 por nota','top',top.map((p,i)=>`<a href="#${esc(p.id)}" aria-label="${esc(p.title)}"><b>${i+1}</b>${art(p)}</a>`))
+  +row('Series','wide',posts.filter(p=>p.cat==='Series').map(p=>`<a href="#${esc(p.id)}" ${bg(p.backdrop||p.img)}><strong>${esc(p.title)}</strong><small>${playlist(p.media).length} temporada(s)</small></a>`))
+  +row('Géneros','gen',genres.map((g,i)=>`<button data-cat="${esc(g)}" style="--h:${(i*67+255)%360}">${esc(g)}<small>${posts.filter(p=>genresOf(p).includes(g)).length} título(s)</small></button>`));
+}
 
 function hero(){
   const top=posts.slice(0,6),p=top[slide];
   $('#hero').innerHTML=p?`<div class="hero" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><div class="row">${tags(p)}</div><p>${esc(p.desc)}</p>
   <div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button></div>
-  <div class="thumbs">${top.map((x,i)=>`<button data-slide="${i}" class="${i===slide?'on':''}" ${bg(x.backdrop||x.img)} aria-label="${esc(x.title)}"></button>`).join('')}</div></div>`:'';
+  <div class="arrows"><button data-slide="${(slide+top.length-1)%top.length}" aria-label="Anterior">‹</button><button data-slide="${(slide+1)%top.length}" aria-label="Siguiente">›</button></div></div>`:'';
 }
 function grid(){
   const q=$('#q').value.toLowerCase();
+  $('#hero').hidden=$('#rows').hidden=!!q;
   const cats=['Todo','Mi lista',...new Set(posts.map(p=>p.cat).filter(Boolean))];
   $('#cats').innerHTML=cats.map(c=>`<button class="${c===cat?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
-  const shown=posts.filter(p=>(cat==='Todo'||(cat==='Mi lista'?mine.includes(p.id):p.cat===cat))&&p.title.toLowerCase().includes(q));
+  const shown=posts.filter(p=>(cat==='Todo'||(cat==='Mi lista'?mine.includes(p.id):p.cat===cat||genresOf(p).includes(cat)))&&p.title.toLowerCase().includes(q));
   $('#grid').innerHTML=shown.map(card).join('')||'<p class="empty">No hay títulos aquí todavía.</p>';
 }
 let seasons=[],s=0,e=0,server=0;
@@ -83,7 +97,7 @@ function next(){
 function route(){
   const p=posts.find(x=>'#'+x.id===location.hash);
   $('#home').hidden=!!p; $('#watch').innerHTML='';
-  if(!p){hero();grid();return}
+  if(!p){hero();rows();grid();return}
   seasons=playlist(p.media);s=e=server=0;
   const rel=posts.filter(x=>x.cat===p.cat&&x.id!==p.id).slice(0,8);
   $('#watch').innerHTML=`<div class="watch"><aside>${web(p.img)?`<img src="${esc(p.img)}" alt="">`:''}<h2>${esc(p.title)}</h2><div class="row">${tags(p)}</div><p>${esc(p.desc)}</p></aside>
@@ -96,7 +110,9 @@ function route(){
 document.addEventListener('click',ev=>{
   const t=ev.target.closest('button'); if(!t) return;
   const d=t.dataset;
-  if(d.cat){cat=d.cat;grid()}
+  if(d.cat){cat=d.cat;$('#q').value='';if(location.hash)location.hash='';setTimeout(()=>{grid();cat==='Todo'?scrollTo(0,0):$('#cats').scrollIntoView()},50)}
+  if(d.find){scrollTo(0,0);$('#q').focus()}
+  if(d.scroll){const x=t.closest('.sec').querySelector('.strip');x.scrollBy({left:d.scroll*x.clientWidth*.85,behavior:'smooth'})}
   if(d.slide){slide=+d.slide;hero()}
   if(d.ep){e=+d.ep;server=0;show()}
   if(d.server){server=+d.server;show()}
