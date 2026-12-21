@@ -3,164 +3,171 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mosaico</title>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<title>Mosaico: administrador</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body class="app">
-<aside class="side"><button data-cat="Todo"><span aria-hidden="true">⌂</span>Inicio</button><button data-find="1"><span aria-hidden="true">⌕</span>Buscar</button><button data-cat="Películas"><span aria-hidden="true">🎬</span>Películas</button><button data-cat="Series"><span aria-hidden="true">📺</span>Series</button><button data-cat="Mi lista"><span aria-hidden="true">♥</span>Mi lista</button></aside>
-<header><a class="logo" href="#">Mosaico</a><input id="q" type="search" placeholder="Buscar películas y series" aria-label="Buscar"></header>
-<div id="home"><div id="hero"></div><div id="rows"></div><nav id="cats"></nav><main class="grid" id="grid"></main></div>
-<div id="watch"></div>
-<footer><strong class="logo">Mosaico</strong><span>Tu catálogo de películas y series.</span><span>Datos e imágenes: TMDB. Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</span></footer>
+<body>
+<header><h1>Mosaico: administrador</h1><a class="ver" href="index.html">Ver la web</a></header>
+<div class="wrap">
+  <h3>Buscar en TMDB</h3>
+  <div class="f">
+    <input id="key" type="password" placeholder="Tu API Key de TMDB (v3)">
+    <div class="row"><input id="tq" placeholder="Película o serie"><button id="tbtn">Buscar</button></div>
+    <div id="res"></div>
+  </div>
+
+  <h3 id="ftitle">Nueva publicación</h3>
+  <form id="form" class="f">
+    <input name="title" placeholder="Título" required>
+    <input name="cat" placeholder="Categoría (ej. Películas)">
+    <input name="img" placeholder="URL de la imagen o póster">
+    <input name="backdrop" placeholder="URL del banner horizontal (portada)">
+    <div class="row"><input name="year" placeholder="Año"><input name="rating" placeholder="Nota"><input name="genres" placeholder="Géneros, separados por coma"></div>
+    <input name="badges" placeholder="Etiquetas del póster: 4K, NUEVO, Sub">
+    <div class="row"><input name="duration" placeholder="Duración"><input name="cert" placeholder="Clasificación"><input name="director" placeholder="Dirección"></div>
+    <input name="trailer" placeholder="Tráiler (enlace o iframe)">
+    <textarea name="cast" rows="4" placeholder="Reparto, uno por línea: Nombre | Personaje | URL de foto"></textarea>
+    <textarea name="downloads" rows="2" placeholder="Descargas: Nombre | enlace"></textarea>
+    <textarea name="desc" rows="3" placeholder="Descripción"></textarea>
+    <textarea name="media" rows="9" placeholder="Lista de reproducción, un video por línea:&#10;# Temporada 1&#10;Episodio 1 | https://youtu.be/ID&#10;Episodio 2 | enlace | enlace de respaldo&#10;Episodio 3 | &lt;iframe src=...&gt;&lt;/iframe&gt;"></textarea>
+    <div class="row"><button class="pri">Guardar publicación</button><button type="button" id="new">Limpiar</button></div>
+  </form>
+  <div id="list"></div>
+
+  <h3>Publicar cambios</h3>
+  <p class="mut">Lo que guardas queda en este navegador. Para que lo vean los visitantes, súbelo a GitHub.</p>
+  <div class="f">
+    <input id="repo" placeholder="usuario/repositorio">
+    <input id="token" type="password" placeholder="Token de GitHub (Contents: lectura y escritura)">
+    <div class="row">
+      <button id="push" class="pri">Publicar en GitHub</button>
+      <button id="reset">Descartar borrador</button>
+      <button id="exp">Descargar database.json</button>
+      <label>Importar <input id="imp" type="file" accept=".json"></label>
+    </div>
+    <p id="msg" role="status"></p>
+  </div>
+</div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const web=u=>/^https?:\/\//i.test(u)?u:'';
-const bg=u=>web(u)?`style="--bk:url('${esc(encodeURI(u).replace(/'/g,'%27'))}')"`:'';
-let posts=[],cat='Todo',slide=0;
-let mine=[];try{mine=JSON.parse(localStorage.getItem('mylist'))||[]}catch{}
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+let posts=[],editing=null;
 
-/* Cada línea es un video: Nombre | enlace | servidor 2. "# Temporada 2" abre un grupo */
-function playlist(text){
-  const seasons=[]; let cur;
-  for(const raw of (text||'').split('\n')){
-    const line=raw.trim(); if(!line) continue;
-    if(line.startsWith('#')){seasons.push(cur={name:line.slice(1).trim(),eps:[]});continue}
-    let name='';const urls=[];
-    for(let v of line.split('|').map(x=>x.trim())){
-      if(v.startsWith('<')) v=new DOMParser().parseFromString(v,'text/html').querySelector('iframe,embed,video,source')?.getAttribute('src')||'';
-      if(v.startsWith('//')) v='https:'+v;
-      if(web(v)) urls.push(v); else if(v) name=v;
+async function load(){
+  try{
+    const draft=store.get('posts');
+    if(draft){posts=JSON.parse(draft);$('#msg').textContent='Tienes un borrador sin publicar.'}
+    else{
+      const r=await fetch('database.json',{cache:'no-store'});
+      if(!r.ok) throw 0;
+      posts=await r.json();
     }
-    if(!urls.length) continue;
-    if(!cur) seasons.push(cur={name:'Lista',eps:[]});
-    cur.eps.push({name:name||'Video '+(cur.eps.length+1),urls});
-  }
-  return seasons.filter(s=>s.eps.length);
+  }catch{$('#msg').textContent='No se pudo cargar database.json. Recarga antes de publicar.'}
+  render();
+}
+function save(){store.set('posts',JSON.stringify(posts));render()}
+function render(){
+  $('#list').innerHTML=posts.map(p=>`<div class="item"><span>${esc(p.title)}</span><span><button data-edit="${esc(p.id)}">Editar</button> <button data-del="${esc(p.id)}">Borrar</button></span></div>`).join('');
 }
 
-function player(u){
-  let m;
-  const frame=s=>`<iframe src="${esc(s)}" allow="autoplay;fullscreen;encrypted-media;picture-in-picture" allowfullscreen sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-  if((m=u.match(/youtube\.com\/playlist\?(?:.*&)?list=([\w-]+)/))) return frame('https://www.youtube.com/embed/videoseries?list='+m[1]);
-  if(m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/)) return frame('https://www.youtube.com/embed/'+m[1]);
-  if(m=u.match(/vimeo\.com\/(\d+)/)) return frame('https://player.vimeo.com/video/'+m[1]);
-  if(m=u.match(/dailymotion\.com\/video\/(\w+)|dai\.ly\/(\w+)/)) return frame('https://www.dailymotion.com/embed/video/'+(m[1]||m[2]));
-  if(m=u.match(/drive\.google\.com\/file\/d\/([\w-]+)/)) return frame(`https://drive.google.com/file/d/${m[1]}/preview`);
-  if(/\.(mp4|webm|ogg)(\?|$)/i.test(u)) return `<video controls src="${esc(u)}"></video>`;
-  return frame(u);
-}
-
-const tags=p=>[p.rating&&'★ '+p.rating,p.year,...(p.genres||p.cat||'').split(',')].filter(Boolean).map(t=>`<span class="tag">${esc(t)}</span>`).join('');
-const badges=p=>`<span class="badges">${(p.badges||'').split(',').filter(x=>x.trim()).map(x=>`<i>${esc(x.trim())}</i>`).join('')}</span>`;
-const art=p=>web(p.img)?`<img loading="lazy" src="${esc(p.img)}" alt="${esc(p.title)}">`:'<span class="ph"></span>';
-const card=p=>`<a class="c" href="#${esc(p.id)}"><span class="pos">${art(p)}${badges(p)}</span><b>${esc(p.title)}</b><small>${esc([p.year,p.cat].filter(Boolean).join(', '))}</small></a>`;
-const genresOf=p=>(p.genres||'').split(',').map(x=>x.trim()).filter(Boolean);
-const row=(title,cls,items)=>items.length?`<section class="sec"><h3>${title}<button data-scroll="-1" aria-label="Anterior">‹</button><button data-scroll="1" aria-label="Siguiente">›</button></h3><div class="strip ${cls}">${items.join('')}</div></section>`:'';
-const listBtn=p=>`<button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button>`;
-const trend=p=>`<div class="tc" ${bg(p.backdrop||p.img)}><a href="#${esc(p.id)}">${badges(p)}<strong>${esc(p.title)}</strong><small>${esc([p.rating&&'★ '+p.rating,p.year,genresOf(p).slice(0,2).join(', ')].filter(Boolean).join('  '))}</small></a><div class="acts">${listBtn(p)}</div></div>`;
-const spot=p=>p?`<div class="hero spot" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><p>${esc(p.desc)}</p><div class="row"><a class="btn pri" href="#${esc(p.id)}/play">▶ Ver ahora</a>${listBtn(p)}</div></div>`:'';
-function rows(){
-  const top=posts.filter(p=>+p.rating).sort((a,b)=>b.rating-a.rating).slice(0,10);
-  const genres=[...new Set(posts.flatMap(genresOf))];
-  $('#rows').innerHTML=row('En tendencia','trend',posts.slice(0,10).map(trend))
-  +row('Agregados recientemente','',posts.slice(0,15).map(card))
-  +row('Top 10 por nota','top',top.map((p,i)=>`<a href="#${esc(p.id)}" aria-label="${esc(p.title)}"><b>${i+1}</b>${art(p)}</a>`))
-  +spot(top[0])
-  +row('Series','wide',posts.filter(p=>p.cat==='Series').map(p=>`<a href="#${esc(p.id)}" ${bg(p.backdrop||p.img)}><strong>${esc(p.title)}</strong><small>${playlist(p.media).length} temporada(s)</small></a>`))
-  +row('Géneros','gen',genres.map((g,i)=>`<button data-cat="${esc(g)}" style="--h:${(i*67+255)%360}">${esc(g)}<small>${posts.filter(p=>genresOf(p).includes(g)).length} título(s)</small></button>`));
-}
-
-function hero(){
-  const top=posts.slice(0,6),p=top[slide];
-  $('#hero').innerHTML=p?`<div class="hero" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><div class="row">${tags(p)}</div><p>${esc(p.desc)}</p>
-  <div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a><button data-info="1">Más info</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button></div>
-  <div class="thumbs">${top.map((x,i)=>`<button data-slide="${i}" class="${i===slide?'on':''}" ${bg(x.backdrop||x.img)} aria-label="${esc(x.title)}"></button>`).join('')}</div></div>`:'';
-}
-function grid(){
-  const q=$('#q').value.toLowerCase();
-  $('#hero').hidden=$('#rows').hidden=!!q;
-  const cats=['Todo','Mi lista','Favoritos',...new Set(posts.map(p=>p.cat).filter(Boolean))];
-  $('#cats').innerHTML=cats.map(c=>`<button class="${c===cat?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
-  const shown=posts.filter(p=>(cat==='Todo'||(cat==='Favoritos'&&favs.includes(p.id))||(cat==='Mi lista'?mine.includes(p.id):p.cat===cat||genresOf(p).includes(cat)))&&p.title.toLowerCase().includes(q));
-  $('#grid').innerHTML=shown.map(card).join('')||'<p class="empty">No hay títulos aquí todavía.</p>';
-}
-let seasons=[],s=0,e=0,server=0;
-function show(){
-  const ep=seasons[s]?.eps[e]; if(!ep) return;
-  $('#pl').innerHTML=player(ep.urls[server]);
-  $('#now').textContent=ep.name;
-  $('#srv').innerHTML=ep.urls.length>1?ep.urls.map((u,i)=>`<button class="tab ${i===server?'on':''}" data-server="${i}">Servidor ${i+1}</button>`).join(''):'';
-  $('#eps').innerHTML=seasons[s].eps.map((x,i)=>`<button class="${i===e?'on':''}" data-ep="${i}">▶ ${esc(x.name)}</button>`).join('');
-  $('#ext').href=ep.urls[server];
-  const v=$('#pl video'); if(v) v.onended=next;
-}
-function next(){
-  if(e+1<seasons[s].eps.length) e++; else if(seasons[s+1]){s++;e=0;$('#season').value=s} else return;
-  server=0; show(); const v=$('#pl video'); v&&v.play().catch(()=>{});
-}
-let favs=[];try{favs=JSON.parse(localStorage.getItem('favs'))||[]}catch{}
-const fav=p=>`<button data-fav="${esc(p.id)}">${favs.includes(p.id)?'♥ Favorito':'♡ Favoritos'}</button>`;
-const lines=t=>(t||'').split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(x=>x[0]);
-const castGrid=p=>lines(p.cast).map(([n,r,f])=>`<div>${web(f)?`<img loading="lazy" src="${esc(f)}" alt="">`:'<i></i>'}<strong>${esc(n)}</strong><small>${esc(r)}</small></div>`).join('');
-const downloads=p=>lines(p.downloads).map((x,i)=>{const u=x.find(web);return u?`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">⬇ ${esc(x[0]===u?'Descarga '+(i+1):x[0])}</a>`:''}).join('');
-const actions=p=>`${listBtn(p)}${fav(p)}<button data-share="1">Compartir</button>${downloads(p)}`;
-const meta=p=>`<div class="row">${tags(p)}${[p.cert,p.duration].filter(Boolean).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div>`;
-const stars=p=>+p.rating?`<div class="stars" aria-label="Nota ${esc(p.rating)} de 10">${'★'.repeat(Math.round(p.rating/2))}${'☆'.repeat(Math.max(0,5-Math.round(p.rating/2)))}</div>`:'';
-function route(){
-  const [id,mode]=location.hash.slice(1).split('/');
-  const p=posts.find(x=>x.id===id);
-  $('#home').hidden=!!p; $('#watch').innerHTML='';
-  if(!p){hero();rows();grid();return}
-  seasons=playlist(p.media);s=e=server=0;
-  const others=posts.filter(x=>x.id!==p.id), g=genresOf(p);
-  const related=others.filter(x=>x.cat===p.cat||genresOf(x).some(y=>g.includes(y))).slice(0,12);
-  const best=[...others].sort((a,b)=>(+b.rating||0)-(+a.rating||0));
-  if(mode==='play'){
-    $('#watch').innerHTML=`<div class="play"><h2>Ver ${esc(p.title)}</h2>${seasons.length?`<div id="pl"></div><strong id="now"></strong>
-    <div class="row">Fuente: <span class="row" id="srv"></span><button class="pri" id="next">Siguiente ▶▶</button><a class="btn" id="ext" target="_blank" rel="noopener">Abrir fuera</a></div>
-    <select id="season" aria-label="Temporada">${seasons.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select><div class="eps" id="eps"></div>`:'<p>Este título aún no tiene videos.</p>'}
-    <div class="row">${actions(p)}</div><div class="info">${art(p)}<div><h3>${esc(p.title)}</h3>${stars(p)}${meta(p)}<p>${esc(p.desc)}</p><a class="btn" href="#${esc(p.id)}">Más información</a></div></div></div>
-    ${p.cast?`<h3 class="pane">Reparto</h3><div class="cast">${castGrid(p)}</div>`:''}${row('También te puede gustar','',related.map(card))}`;
-    if(seasons.length){show();$('#next').onclick=next;$('#season').onchange=ev=>{s=+ev.target.value;e=server=0;show()}}
-  }else{
-    const tabs=[['Recomendados',row('Recomendados','',best.slice(0,12).map(card))],['Relacionados',row('Relacionados','',related.map(card))],['Reparto',p.cast?`<div class="cast">${castGrid(p)}</div>`:''],['Extras',parse1(p.trailer)?`<div class="pane">${player(parse1(p.trailer))}</div>`:'']].filter(x=>x[1]);
-    $('#watch').innerHTML=`<div class="banner" ${bg(p.backdrop||p.img)}></div><div class="detail"><div>${web(p.img)?`<img class="poster" src="${esc(p.img)}" alt="">`:''}</div>
-    <div><h2>${esc(p.title)}</h2>${stars(p)}${meta(p)}<p>${esc(p.desc)}</p>${p.cast?`<p><b>Reparto:</b> ${esc(lines(p.cast).slice(0,4).map(x=>x[0]).join(', '))}</p>`:''}${p.director?`<p><b>Dirección:</b> ${esc(p.director)}</p>`:''}
-    <div class="row"><a class="btn pri" href="#${esc(p.id)}/play">▶ Ver ahora</a>${actions(p)}</div></div>
-    <div class="rank"><h3>Mejor valoradas</h3>${best.slice(0,6).map((x,i)=>`<a href="#${esc(x.id)}"><b>${i+1}</b>${art(x)}<span>${esc(x.title)}<br><small>${esc(x.year)}</small></span></a>`).join('')}</div></div>
-    <nav>${tabs.map((x,i)=>`<button class="tab ${i?'':'on'}" data-tab="${i}">${x[0]}</button>`).join('')}</nav>${tabs.map((x,i)=>`<div data-pane="${i}" ${i?'hidden':''}>${x[1]}</div>`).join('')}`;
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.edit){
+    const p=posts.find(x=>x.id===t.dataset.edit); editing=p.id;
+    for(const k of ['title','cat','img','desc','media','backdrop','year','rating','genres','badges','duration','cert','director','trailer','cast','downloads']) $('#form').elements[k].value=p[k]||'';
+    $('#ftitle').textContent='Editar publicación'; $('#ftitle').scrollIntoView();
   }
-  scrollTo(0,0);
-}
-const parse1=t=>playlist(t)[0]?.eps[0].urls[0];
-document.addEventListener('click',ev=>{
-  const t=ev.target.closest('button'); if(!t) return;
-  const d=t.dataset;
-  if(d.cat){cat=d.cat;$('#q').value='';if(location.hash)location.hash='';setTimeout(()=>{grid();cat==='Todo'?scrollTo(0,0):$('#cats').scrollIntoView()},50)}
-  if(d.info){const x=$('#hero p');x.style.display=x.style.display?'':'block'}
-  if(d.tab){document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t));document.querySelectorAll('[data-pane]').forEach(x=>{x.hidden=x.dataset.pane!==d.tab;if(x.hidden)x.querySelectorAll('iframe').forEach(f=>f.src=f.src);x.querySelectorAll('video').forEach(v=>x.hidden&&v.pause())})}
-  if(d.fav){favs=favs.includes(d.fav)?favs.filter(x=>x!==d.fav):[...favs,d.fav];try{localStorage.setItem('favs',JSON.stringify(favs))}catch{}t.textContent=favs.includes(d.fav)?'♥ Favorito':'♡ Favoritos';if(cat==='Favoritos'&&!location.hash)grid()}
-  if(d.share){const u=location.href;navigator.share?navigator.share({url:u}).catch(()=>{}):navigator.clipboard?.writeText(u).then(()=>t.textContent='Enlace copiado')}
-  if(d.find){scrollTo(0,0);$('#q').focus()}
-  if(d.scroll){const x=t.closest('.sec').querySelector('.strip');x.scrollBy({left:d.scroll*x.clientWidth*.85,behavior:'smooth'})}
-  if(d.slide){slide=+d.slide;hero()}
-  if(d.ep){e=+d.ep;server=0;show()}
-  if(d.server){server=+d.server;show()}
-  if(d.list){
-    mine=mine.includes(d.list)?mine.filter(x=>x!==d.list):[...mine,d.list];
-    try{localStorage.setItem('mylist',JSON.stringify(mine))}catch{}
-    t.textContent=mine.includes(d.list)?'✓ En mi lista':'+ Mi lista';
-    if(cat==='Mi lista')grid();
-  }
+  if(t.dataset.del&&t.textContent==='Borrar'){t.textContent='¿Seguro?';return}
+  if(t.dataset.del){posts=posts.filter(p=>p.id!==t.dataset.del);save()}
 });
-$('#q').oninput=()=>{if(location.hash)location.hash='';grid()};
-addEventListener('hashchange',route);
-fetch('database.json',{cache:'no-store'})
-  .then(r=>{if(!r.ok)throw 0;return r.json()})
-  .then(d=>{posts=d;route()})
-  .catch(()=>$('#grid').innerHTML='<p class="empty">No se pudo cargar el contenido. Recarga la página.</p>');
+function clearForm(){editing=null;$('#form').reset();$('#ftitle').textContent='Nueva publicación'}
+$('#new').onclick=clearForm;
+$('#form').onsubmit=e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(e.target));
+  const i=posts.findIndex(p=>p.id===editing);
+  if(i>=0) posts[i]={...posts[i],...d}; else posts.unshift({id:String(Date.now()),...d});
+  clearForm(); save();
+};
+for(const k of ['key','repo','token']){
+  const el=$('#'+k), s=k==='token'?null:store.get(k);
+  if(s) el.value=s;
+  el.onchange=()=>{if(k!=='token')store.set(k,el.value.trim())};
+}
+
+/* TMDB */
+$('#tbtn').onclick=async()=>{
+  const key=$('#key').value.trim(), box=$('#res');
+  if(!key){box.textContent='Escribe tu API Key primero.';return}
+  try{
+    const r=await fetch(`https://api.themoviedb.org/3/search/multi?language=es-ES&append_to_response=credits,videos,release_dates,content_ratings&api_key=${encodeURIComponent(key)}&query=${encodeURIComponent($('#tq').value)}`);
+    if(!r.ok) throw 0;
+    const list=(await r.json()).results.filter(x=>x.media_type!=='person');
+    box.innerHTML=list.length?'':'Sin resultados.';
+    for(const x of list){
+      const b=document.createElement('button'), img=x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:'';
+      b.type='button';
+      b.innerHTML=`${img?`<img src="${esc(img)}" alt="">`:''}${esc(x.title||x.name)}`;
+      b.onclick=async()=>{
+        if(!editing)clearForm();
+        const f=$('#form').elements;
+        f.title.value=x.title||x.name; f.img.value=img; f.desc.value=x.overview||'';
+        f.cat.value=x.media_type==='tv'?'Series':'Películas';
+        f.backdrop.value=x.backdrop_path?'https://image.tmdb.org/t/p/w1280'+x.backdrop_path:'';
+        f.year.value=(x.release_date||x.first_air_date||'').slice(0,4);
+        f.rating.value=x.vote_average?x.vote_average.toFixed(1):'';
+        f.media.focus();
+        try{
+          const d=await (await fetch(`https://api.themoviedb.org/3/${x.media_type}/${x.id}?language=es-ES&api_key=${encodeURIComponent(key)}`)).json();
+          f.genres.value=(d.genres||[]).map(g=>g.name).join(', ');
+          const min=d.runtime||d.episode_run_time?.[0];
+          f.duration.value=min?min+' min':'';
+          f.cast.value=(d.credits?.cast||[]).slice(0,8).map(c=>[c.name,c.character,c.profile_path?'https://image.tmdb.org/t/p/w185'+c.profile_path:''].map(v=>String(v||'').replace(/\|/g,'/')).join(' | ')).join('\n');
+          f.director.value=(d.created_by?.length?d.created_by:(d.credits?.crew||[]).filter(c=>c.job==='Director')).map(c=>c.name).join(', ');
+          const v=(d.videos?.results||[]).find(v=>v.site==='YouTube'&&v.type==='Trailer');
+          f.trailer.value=v?'https://youtu.be/'+v.key:'';
+          const rs=d.release_dates?.results||d.content_ratings?.results||[];
+          const r=rs.find(r=>r.iso_3166_1==='ES')||rs.find(r=>r.iso_3166_1==='US');
+          f.cert.value=r?.rating||r?.release_dates?.find(x=>x.certification)?.certification||'';
+        }catch{}
+      };
+      box.append(b);
+    }
+  }catch{box.textContent='No se pudo buscar. Revisa la API Key y tu conexión.'}
+};
+
+/* Exportar, importar y publicar */
+$('#exp').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(posts,null,2)],{type:'application/json'}));
+  a.download='database.json'; a.click();
+};
+$('#imp').onchange=async e=>{
+  try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;posts=d;save();$('#msg').textContent='Importado.'}
+  catch{$('#msg').textContent='Ese archivo no es un database.json válido.'}
+};
+$('#push').onclick=async()=>{
+  const msg=$('#msg'), url=`https://api.github.com/repos/${$('#repo').value.trim()}/contents/database.json`;
+  const headers={Authorization:'Bearer '+$('#token').value.trim(),Accept:'application/vnd.github+json'};
+  msg.textContent='Publicando…';
+  try{
+    const old=await fetch(url,{headers,cache:'no-store'});
+    if(!old.ok&&old.status!==404) throw old.status;
+    const sha=old.ok?(await old.json()).sha:undefined;
+    let bin=''; for(const b of new TextEncoder().encode(JSON.stringify(posts,null,2))) bin+=String.fromCharCode(b);
+    const r=await fetch(url,{method:'PUT',headers,body:JSON.stringify({message:'Actualizar contenido',content:btoa(bin),sha})});
+    if(!r.ok) throw r.status;
+    try{localStorage.removeItem('posts')}catch{}
+    msg.textContent='Publicado. GitHub Pages tarda un par de minutos en actualizar.';
+  }catch(err){msg.textContent=`No se pudo publicar (${err}). Revisa el repositorio y el token.`}
+};
+$('#reset').onclick=()=>{
+  try{localStorage.removeItem('posts')}catch{}
+  clearForm(); $('#msg').textContent=''; load();
+};
+load();
 </script>
 </body>
 </html>
