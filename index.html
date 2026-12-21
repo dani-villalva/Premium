@@ -8,10 +8,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="app">
-<aside class="side"><button data-cat="Todo"><span aria-hidden="true">⌂</span>Inicio</button><button data-find="1"><span aria-hidden="true">⌕</span>Buscar</button><button data-cat="Películas"><span aria-hidden="true">🎬</span>Películas</button><button data-cat="Series"><span aria-hidden="true">📺</span>Series</button><button data-cat="Mi lista"><span aria-hidden="true">♥</span>Mi lista</button></aside>
+<aside class="side"><button data-home="1"><span aria-hidden="true">⌂</span>Inicio</button><button data-cat="Todo"><span aria-hidden="true">✦</span>Explorar</button><button data-find="1"><span aria-hidden="true">⌕</span>Buscar</button><button data-cat="Películas"><span aria-hidden="true">🎬</span>Películas</button><button data-cat="Series"><span aria-hidden="true">📺</span>Series</button><button data-cat="Mi lista"><span aria-hidden="true">♥</span>Mi lista</button></aside>
 <header><a class="logo" href="#">Mosaico</a><input id="q" type="search" placeholder="Buscar películas y series" aria-label="Buscar"></header>
-<div id="home"><div id="hero"></div><div id="rows"></div><nav id="cats"></nav><main class="grid" id="grid"></main></div>
+<div id="home"><div id="hero"></div><div id="rows"></div></div>
+<div id="explore" hidden><nav id="cats"></nav><main class="grid" id="grid"></main></div>
 <div id="watch"></div>
+<dialog id="peek"></dialog>
 <footer><strong class="logo">Mosaico</strong><span>Tu catálogo de películas y series.</span><span>Datos e imágenes: TMDB. Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</span></footer>
 <script>
 const $=s=>document.querySelector(s);
@@ -60,11 +62,13 @@ const genresOf=p=>(p.genres||'').split(',').map(x=>x.trim()).filter(Boolean);
 const row=(title,cls,items)=>items.length?`<section class="sec"><h3>${title}<button data-scroll="-1" aria-label="Anterior">‹</button><button data-scroll="1" aria-label="Siguiente">›</button></h3><div class="strip ${cls}">${items.join('')}</div></section>`:'';
 const listBtn=p=>`<button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button>`;
 const trend=p=>`<div class="tc" ${bg(p.backdrop||p.img)}><a href="#${esc(p.id)}">${badges(p)}<strong>${esc(p.title)}</strong><small>${esc([p.rating&&'★ '+p.rating,p.year,genresOf(p).slice(0,2).join(', ')].filter(Boolean).join('  '))}</small></a><div class="acts">${listBtn(p)}</div></div>`;
-const spot=p=>p?`<div class="hero spot" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><p>${esc(p.desc)}</p><div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a>${listBtn(p)}</div></div>`:'';
+const spot=p=>p?`<div class="hero spot" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><p>${esc(p.desc)}</p><div class="row"><a class="btn pri" href="#${esc(p.id)}/play">▶ Ver ahora</a>${listBtn(p)}</div></div>`:'';
 function rows(){
+  const recent=Object.keys(seen).sort((a,b)=>seen[b].t-seen[a].t).map(id=>posts.find(p=>p.id===id)).filter(Boolean).slice(0,10);
   const top=posts.filter(p=>+p.rating).sort((a,b)=>b.rating-a.rating).slice(0,10);
   const genres=[...new Set(posts.flatMap(genresOf))];
-  $('#rows').innerHTML=row('En tendencia','trend',posts.slice(0,10).map(trend))
+  $('#rows').innerHTML=row('Continuar viendo','',recent.map(p=>card(p).replace(`href="#${esc(p.id)}"`,`href="#${esc(p.id)}/play"`)))
+  +row('En tendencia','trend',posts.slice(0,10).map(trend))
   +row('Agregados recientemente','',posts.slice(0,15).map(card))
   +row('Top 10 por nota','top',top.map((p,i)=>`<a href="#${esc(p.id)}" aria-label="${esc(p.title)}"><b>${i+1}</b>${art(p)}</a>`))
   +spot(top[0])
@@ -78,18 +82,28 @@ function hero(){
   <div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a><button data-info="1">Más info</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button></div>
   <div class="thumbs">${top.map((x,i)=>`<button data-slide="${i}" class="${i===slide?'on':''}" ${bg(x.backdrop||x.img)} aria-label="${esc(x.title)}"></button>`).join('')}</div></div>`:'';
 }
+const load_=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
+const keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let likes=load_('likes',[]),seen=load_('seen',{}),current=null;
+const like=p=>`<button data-like="${esc(p.id)}" class="${likes.includes(p.id)?'on':''}" aria-label="Me gusta">${likes.includes(p.id)?'♥':'♡'}</button>`;
+const note=p=>`<article class="note"><button data-peek="${esc(p.id)}">${art(p)}<b>${esc(p.title)}</b></button><footer><i>M</i><span>${esc(p.cat||'Mosaico')}</span>${like(p)}</footer></article>`;
+function peek(p){
+  $('#peek').innerHTML=`<div class="peek">${art(p)}<div><div class="row"><h2>${esc(p.title)}</h2></div>${meta(p)}<p>${esc(p.desc)}</p><div class="row"><a class="btn pri" href="#${esc(p.id)}/play">▶ Ver ahora</a><a class="btn" href="#${esc(p.id)}">Ficha completa</a>${listBtn(p)}<button data-shut="1">Cerrar</button></div></div></div>`;
+  $('#peek').showModal();
+}
 function grid(){
   const q=$('#q').value.toLowerCase();
-  $('#hero').hidden=$('#rows').hidden=!!q;
-  const cats=['Todo','Mi lista',...new Set(posts.map(p=>p.cat).filter(Boolean))];
+  
+  const cats=['Todo','Mi lista','Favoritos',...new Set(posts.map(p=>p.cat).filter(Boolean))];
   $('#cats').innerHTML=cats.map(c=>`<button class="${c===cat?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
-  const shown=posts.filter(p=>(cat==='Todo'||(cat==='Mi lista'?mine.includes(p.id):p.cat===cat||genresOf(p).includes(cat)))&&p.title.toLowerCase().includes(q));
-  $('#grid').innerHTML=shown.map(card).join('')||'<p class="empty">No hay títulos aquí todavía.</p>';
+  const shown=posts.filter(p=>(cat==='Todo'||(cat==='Favoritos'&&favs.includes(p.id))||(cat==='Mi lista'?mine.includes(p.id):p.cat===cat||genresOf(p).includes(cat)))&&p.title.toLowerCase().includes(q));
+  $('#grid').innerHTML=shown.map(note).join('')||'<p class="empty">No hay títulos aquí todavía.</p>';
 }
 let seasons=[],s=0,e=0,server=0;
 function show(){
   const ep=seasons[s]?.eps[e]; if(!ep) return;
   $('#pl').innerHTML=player(ep.urls[server]);
+  if(current){seen[current.id]={s,e,t:Date.now()};keep('seen',seen)}
   $('#now').textContent=ep.name;
   $('#srv').innerHTML=ep.urls.length>1?ep.urls.map((u,i)=>`<button class="tab ${i===server?'on':''}" data-server="${i}">Servidor ${i+1}</button>`).join(''):'';
   $('#eps').innerHTML=seasons[s].eps.map((x,i)=>`<button class="${i===e?'on':''}" data-ep="${i}">▶ ${esc(x.name)}</button>`).join('');
@@ -100,24 +114,54 @@ function next(){
   if(e+1<seasons[s].eps.length) e++; else if(seasons[s+1]){s++;e=0;$('#season').value=s} else return;
   server=0; show(); const v=$('#pl video'); v&&v.play().catch(()=>{});
 }
+let favs=[];try{favs=JSON.parse(localStorage.getItem('favs'))||[]}catch{}
+const fav=p=>`<button data-fav="${esc(p.id)}">${favs.includes(p.id)?'♥ Favorito':'♡ Favoritos'}</button>`;
+const lines=t=>(t||'').split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(x=>x[0]);
+const castGrid=p=>lines(p.cast).map(([n,r,f])=>`<div>${web(f)?`<img loading="lazy" src="${esc(f)}" alt="">`:'<i></i>'}<strong>${esc(n)}</strong><small>${esc(r)}</small></div>`).join('');
+const downloads=p=>lines(p.downloads).map((x,i)=>{const u=x.find(web);return u?`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">⬇ ${esc(x[0]===u?'Descarga '+(i+1):x[0])}</a>`:''}).join('');
+const actions=p=>`${listBtn(p)}${fav(p)}<button data-share="1">Compartir</button>${downloads(p)}`;
+const meta=p=>`<div class="row">${tags(p)}${[p.cert,p.duration].filter(Boolean).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div>`;
+const stars=p=>+p.rating?`<div class="stars" aria-label="Nota ${esc(p.rating)} de 10">${'★'.repeat(Math.round(p.rating/2))}${'☆'.repeat(Math.max(0,5-Math.round(p.rating/2)))}</div>`:'';
 function route(){
-  const p=posts.find(x=>'#'+x.id===location.hash);
-  $('#home').hidden=!!p; $('#watch').innerHTML='';
-  if(!p){hero();rows();grid();return}
+  const [id,mode]=location.hash.slice(1).split('/');
+  const p=posts.find(x=>x.id===id);
+  const explore=id==='explorar';
+  current=p||null; $('#home').hidden=!!p||explore; $('#explore').hidden=!explore; $('#watch').innerHTML='';
+  $('#peek').open&&$('#peek').close();
+  if(!p){explore?grid():(hero(),rows());scrollTo(0,0);return}
   seasons=playlist(p.media);s=e=server=0;
-  const rel=posts.filter(x=>x.cat===p.cat&&x.id!==p.id).slice(0,8);
-  $('#watch').innerHTML=`<div class="watch"><aside>${web(p.img)?`<img src="${esc(p.img)}" alt="">`:''}<h2>${esc(p.title)}</h2><div class="row">${tags(p)}</div><p>${esc(p.desc)}</p></aside>
-  <section>${seasons.length?`<div id="pl"></div><h3 id="now"></h3><div class="row"><button class="pri" id="next">Siguiente ▶▶</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button><a class="btn" id="ext" target="_blank" rel="noopener">Abrir fuera</a><button data-share="1">Compartir</button></div><div class="row" id="srv"></div>
-  <select id="season" aria-label="Temporada">${seasons.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select><div class="eps" id="eps"></div>`:'<p>Este título aún no tiene videos.</p>'}</section></div>
-  ${rel.length?`<nav><h3>Relacionados</h3></nav><div class="grid">${rel.map(card).join('')}</div>`:''}`;
-  if(seasons.length){show();$('#next').onclick=next;$('#season').onchange=ev=>{s=+ev.target.value;e=server=0;show()}}
+  const others=posts.filter(x=>x.id!==p.id), g=genresOf(p);
+  const related=others.filter(x=>x.cat===p.cat||genresOf(x).some(y=>g.includes(y))).slice(0,12);
+  const best=[...others].sort((a,b)=>(+b.rating||0)-(+a.rating||0));
+  if(mode==='play'){
+    $('#watch').innerHTML=`<div class="play"><h2>Ver ${esc(p.title)}</h2>${seasons.length?`<div class="stage"><div><div id="pl"></div><strong id="now"></strong>
+    <div class="row">Fuente: <span class="row" id="srv"></span><button class="pri" id="next">Siguiente ▶▶</button><a class="btn" id="ext" target="_blank" rel="noopener">Abrir fuera</a></div></div><div><h3>Episodios</h3>
+    <select id="season" aria-label="Temporada">${seasons.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select><div class="eps" id="eps"></div></div></div>`:'<p>Este título aún no tiene videos.</p>'}
+    <div class="row">${actions(p)}</div><div class="info">${art(p)}<div><h3>${esc(p.title)}</h3>${stars(p)}${meta(p)}<p>${esc(p.desc)}</p><a class="btn" href="#${esc(p.id)}">Más información</a></div></div></div>
+    ${p.cast?`<h3 class="pane">Reparto</h3><div class="cast">${castGrid(p)}</div>`:''}${row('También te puede gustar','',related.map(card))}`;
+    if(seasons.length){const m=seen[p.id];if(m&&seasons[m.s]?.eps[m.e]){s=m.s;e=m.e;$('#season').value=s}show();$('#next').onclick=next;$('#season').onchange=ev=>{s=+ev.target.value;e=server=0;show()}}
+  }else{
+    const tabs=[['Recomendados',row('Recomendados','',best.slice(0,12).map(card))],['Relacionados',row('Relacionados','',related.map(card))],['Reparto',p.cast?`<div class="cast">${castGrid(p)}</div>`:''],['Extras',parse1(p.trailer)?`<div class="pane">${player(parse1(p.trailer))}</div>`:'']].filter(x=>x[1]);
+    $('#watch').innerHTML=`<div class="banner" ${bg(p.backdrop||p.img)}></div><div class="detail"><div>${web(p.img)?`<img class="poster" src="${esc(p.img)}" alt="">`:''}</div>
+    <div><h2>${esc(p.title)}</h2>${stars(p)}${meta(p)}<p>${esc(p.desc)}</p>${p.cast?`<p><b>Reparto:</b> ${esc(lines(p.cast).slice(0,4).map(x=>x[0]).join(', '))}</p>`:''}${p.director?`<p><b>Dirección:</b> ${esc(p.director)}</p>`:''}
+    <div class="row"><a class="btn pri" href="#${esc(p.id)}/play">▶ Ver ahora</a>${actions(p)}</div></div>
+    <div class="rank"><h3>Mejor valoradas</h3>${best.slice(0,6).map((x,i)=>`<a href="#${esc(x.id)}"><b>${i+1}</b>${art(x)}<span>${esc(x.title)}<br><small>${esc(x.year)}</small></span></a>`).join('')}</div></div>
+    <nav>${tabs.map((x,i)=>`<button class="tab ${i?'':'on'}" data-tab="${i}">${x[0]}</button>`).join('')}</nav>${tabs.map((x,i)=>`<div data-pane="${i}" ${i?'hidden':''}>${x[1]}</div>`).join('')}`;
+  }
   scrollTo(0,0);
 }
+const parse1=t=>playlist(t)[0]?.eps[0].urls[0];
 document.addEventListener('click',ev=>{
   const t=ev.target.closest('button'); if(!t) return;
   const d=t.dataset;
-  if(d.cat){cat=d.cat;$('#q').value='';if(location.hash)location.hash='';setTimeout(()=>{grid();cat==='Todo'?scrollTo(0,0):$('#cats').scrollIntoView()},50)}
+  if(d.cat){cat=d.cat;$('#q').value='';location.hash==='#explorar'?grid():location.hash='explorar'}
+  if(d.home){location.hash='';scrollTo(0,0)}
+  if(d.peek)peek(posts.find(p=>p.id===d.peek));
+  if(d.shut)$('#peek').close();
+  if(d.like){likes=likes.includes(d.like)?likes.filter(x=>x!==d.like):[...likes,d.like];keep('likes',likes);t.classList.toggle('on');t.textContent=likes.includes(d.like)?'♥':'♡'}
   if(d.info){const x=$('#hero p');x.style.display=x.style.display?'':'block'}
+  if(d.tab){document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t));document.querySelectorAll('[data-pane]').forEach(x=>{x.hidden=x.dataset.pane!==d.tab;if(x.hidden)x.querySelectorAll('iframe').forEach(f=>f.src=f.src);x.querySelectorAll('video').forEach(v=>x.hidden&&v.pause())})}
+  if(d.fav){favs=favs.includes(d.fav)?favs.filter(x=>x!==d.fav):[...favs,d.fav];try{localStorage.setItem('favs',JSON.stringify(favs))}catch{}t.textContent=favs.includes(d.fav)?'♥ Favorito':'♡ Favoritos';if(cat==='Favoritos'&&location.hash==='#explorar')grid()}
   if(d.share){const u=location.href;navigator.share?navigator.share({url:u}).catch(()=>{}):navigator.clipboard?.writeText(u).then(()=>t.textContent='Enlace copiado')}
   if(d.find){scrollTo(0,0);$('#q').focus()}
   if(d.scroll){const x=t.closest('.sec').querySelector('.strip');x.scrollBy({left:d.scroll*x.clientWidth*.85,behavior:'smooth'})}
@@ -131,7 +175,12 @@ document.addEventListener('click',ev=>{
     if(cat==='Mi lista')grid();
   }
 });
-$('#q').oninput=()=>{if(location.hash)location.hash='';grid()};
+$('#q').oninput=()=>{location.hash==='#explorar'?grid():location.hash='explorar'};
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{
+  const n=Math.min(posts.length,6);
+  if(n<2||location.hash||document.hidden||$('#hero').matches(':hover')||$('#hero').contains(document.activeElement))return;
+  slide=(slide+1)%n;hero();
+},7000);
 addEventListener('hashchange',route);
 fetch('database.json',{cache:'no-store'})
   .then(r=>{if(!r.ok)throw 0;return r.json()})
