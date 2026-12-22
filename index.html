@@ -4,13 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mosaico</title>
+<meta name="description" content="Películas y series en un solo lugar.">
+<meta name="theme-color" content="#0d0d10">
+<meta property="og:title" content="Mosaico"><meta property="og:description" content="Películas y series en un solo lugar."><meta property="og:type" content="website">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="manifest" href="manifest.webmanifest">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="app">
 <aside class="side"><button data-home="1"><span aria-hidden="true">⌂</span>Inicio</button><button data-cat="Todo"><span aria-hidden="true">▦</span>Biblioteca</button><button data-find="1"><span aria-hidden="true">⌕</span>Buscar</button><button data-cat="Películas"><span aria-hidden="true">🎬</span>Películas</button><button data-cat="Series"><span aria-hidden="true">📺</span>Series</button><button data-cat="Mi lista"><span aria-hidden="true">♥</span>Mi lista</button></aside>
 <header><a class="logo" href="#">Mosaico</a><input id="q" type="search" placeholder="Buscar películas y series" aria-label="Buscar"></header>
-<div id="home"><div id="hero"></div><div id="rows"></div></div>
+<div id="home"><div id="hero"><div class="hero sk"></div></div><div id="rows"><section class="sec"><div class="strip"><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div></div></section></div></div>
 <div id="explore" hidden><nav id="cats"></nav><main class="grid" id="grid"></main></div>
 <div id="watch"></div>
 <footer><strong class="logo">Mosaico</strong><span>Tu catálogo de películas y series.</span><span>Datos e imágenes: TMDB. Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</span></footer>
@@ -63,6 +67,7 @@ const listBtn=p=>`<button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En
 const trend=p=>`<div class="tc" ${bg(p.backdrop||p.img)}><a href="#${esc(p.id)}">${badges(p)}<strong>${esc(p.title)}</strong><small>${esc([p.rating&&'★ '+p.rating,p.year,genresOf(p).slice(0,2).join(', ')].filter(Boolean).join('  '))}</small></a><div class="acts">${listBtn(p)}</div></div>`;
 const spot=p=>p?`<div class="hero spot" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><p>${esc(p.desc)}</p><div class="row"><a class="btn pri" href="#${esc(p.id)}/play">▶ Ver ahora</a>${listBtn(p)}</div></div>`:'';
 function rows(){
+  if(!posts.length){$('#rows').innerHTML='<p class="empty">Aún no hay contenido. Abre <a href="admin.html">admin.html</a> para crear tu primera publicación.</p>';return}
   const recent=Object.keys(seen).sort((a,b)=>seen[b].t-seen[a].t).map(id=>posts.find(p=>p.id===id)).filter(Boolean).slice(0,10);
   const top=posts.filter(p=>+p.rating).sort((a,b)=>b.rating-a.rating).slice(0,10);
   const genres=[...new Set(posts.flatMap(genresOf))];
@@ -81,6 +86,7 @@ function hero(){
   <div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a><button data-info="1">Más info</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button></div>
   <div class="thumbs">${top.map((x,i)=>`<button data-slide="${i}" class="${i===slide?'on':''}" ${bg(x.backdrop||x.img)} aria-label="${esc(x.title)}"></button>`).join('')}</div></div>`:'';
 }
+let tt;const toast=m=>{let x=$('#toast');if(!x){x=document.createElement('div');x.id='toast';x.setAttribute('role','status');document.body.append(x)}x.textContent=m;x.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>x.classList.remove('show'),2200)};
 const load_=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
 const keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let seen=load_('seen',{}),current=null;
@@ -127,7 +133,7 @@ function route(){
   const p=posts.find(x=>x.id===id);
   const explore=id==='explorar';
   current=p||null; $('#home').hidden=!!p||explore; $('#explore').hidden=!explore; $('#watch').innerHTML='';
-  if(!p){explore?grid():(hero(),rows());scrollTo(0,0);return}
+  if(!p){document.title=explore?'Biblioteca · Mosaico':'Mosaico';explore?grid():(hero(),rows());scrollTo(0,0);return}
   seasons=playlist(p.media);s=e=server=0;
   const others=posts.filter(x=>x.id!==p.id), g=genresOf(p);
   const related=others.filter(x=>x.cat===p.cat||genresOf(x).some(y=>g.includes(y))).slice(0,12);
@@ -147,6 +153,8 @@ function route(){
     <div class="rank"><h3>Mejor valoradas</h3>${best.slice(0,6).map((x,i)=>`<a href="#${esc(x.id)}"><b>${i+1}</b>${art(x)}<span>${esc(x.title)}<br><small>${esc(x.year)}</small></span></a>`).join('')}</div></div>
     <nav>${tabs.map((x,i)=>`<button class="tab ${i?'':'on'}" data-tab="${i}">${x[0]}</button>`).join('')}</nav>${tabs.map((x,i)=>`<div data-pane="${i}" ${i?'hidden':''}>${x[1]}</div>`).join('')}`;
   }
+  $('#watch').innerHTML='<div class="back"><button data-back="1">‹ Volver</button></div>'+$('#watch').innerHTML;
+  document.title=p.title+' · Mosaico';
   scrollTo(0,0);
 }
 const parse1=t=>playlist(t)[0]?.eps[0].urls[0];
@@ -154,12 +162,13 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('button'); if(!t) return;
   const d=t.dataset;
   if(d.cat){cat=d.cat;fg=fy='Todos';$('#q').value='';location.hash==='#explorar'?grid():location.hash='explorar'}
+  if(d.back){history.length>1?history.back():location.hash=''}
   if(d.home){location.hash='';scrollTo(0,0)}
   if(d.g||d.y||d.o){fg=d.g||fg;fy=d.y||fy;fo=d.o||fo;location.hash==='#explorar'?grid():location.hash='explorar'}
   if(d.info){const x=$('#hero p');x.style.display=x.style.display?'':'block'}
   if(d.tab){document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t));document.querySelectorAll('[data-pane]').forEach(x=>{x.hidden=x.dataset.pane!==d.tab;if(x.hidden)x.querySelectorAll('iframe').forEach(f=>f.src=f.src);x.querySelectorAll('video').forEach(v=>x.hidden&&v.pause())})}
-  if(d.fav){favs=favs.includes(d.fav)?favs.filter(x=>x!==d.fav):[...favs,d.fav];try{localStorage.setItem('favs',JSON.stringify(favs))}catch{}t.textContent=favs.includes(d.fav)?'♥ Favorito':'♡ Favoritos';if(cat==='Favoritos'&&location.hash==='#explorar')grid()}
-  if(d.share){const u=location.href;navigator.share?navigator.share({url:u}).catch(()=>{}):navigator.clipboard?.writeText(u).then(()=>t.textContent='Enlace copiado')}
+  if(d.fav){favs=favs.includes(d.fav)?favs.filter(x=>x!==d.fav):[...favs,d.fav];try{localStorage.setItem('favs',JSON.stringify(favs))}catch{}t.textContent=favs.includes(d.fav)?'♥ Favorito':'♡ Favoritos';toast(favs.includes(d.fav)?'Añadido a Favoritos':'Quitado de Favoritos');if(cat==='Favoritos'&&location.hash==='#explorar')grid()}
+  if(d.share){const u=location.href;navigator.share?navigator.share({url:u}).catch(()=>{}):navigator.clipboard?.writeText(u).then(()=>toast('Enlace copiado'))}
   if(d.find){scrollTo(0,0);$('#q').focus()}
   if(d.scroll){const x=t.closest('.sec').querySelector('.strip');x.scrollBy({left:d.scroll*x.clientWidth*.85,behavior:'smooth'})}
   if(d.slide){slide=+d.slide;hero()}
@@ -168,7 +177,7 @@ document.addEventListener('click',ev=>{
   if(d.list){
     mine=mine.includes(d.list)?mine.filter(x=>x!==d.list):[...mine,d.list];
     try{localStorage.setItem('mylist',JSON.stringify(mine))}catch{}
-    t.textContent=mine.includes(d.list)?'✓ En mi lista':'+ Mi lista';
+    t.textContent=mine.includes(d.list)?'✓ En mi lista':'+ Mi lista';toast(mine.includes(d.list)?'Añadido a Mi lista':'Quitado de Mi lista');
     if(cat==='Mi lista')grid();
   }
 });
@@ -179,6 +188,9 @@ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{
   slide=(slide+1)%n;hero();
 },7000);
 addEventListener('hashchange',route);
+document.addEventListener('error',ev=>{const i=ev.target;if(i.tagName==='IMG'){const s=document.createElement('span');s.className='ph';i.replaceWith(s)}},true);
+addEventListener('keydown',ev=>{if(ev.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){ev.preventDefault();$('#q').focus()}});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 fetch('database.json',{cache:'no-store'})
   .then(r=>{if(!r.ok)throw 0;return r.json()})
   .then(d=>{posts=d;route()})
