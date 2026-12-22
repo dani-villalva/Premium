@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mosaico: administrador</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Mosaico: administrador</h1><a class="ver" href="index.html">Ver la web</a></header>
+<div class="wrap">
+  <h3>Buscar en TMDB</h3>
+  <div class="f">
+    <input id="key" type="password" placeholder="Tu API Key de TMDB (v3)">
+    <div class="row"><input id="tq" placeholder="Película o serie"><button id="tbtn">Buscar</button></div>
+    <div id="res"></div>
+  </div>
+
+  <h3 id="ftitle">Nueva publicación</h3>
+  <form id="form" class="f">
+    <input name="title" placeholder="Título" required>
+    <input name="cat" placeholder="Categoría (ej. Películas)">
+    <input name="img" placeholder="URL de la imagen o póster">
+    <input name="backdrop" placeholder="URL del banner horizontal (portada)">
+    <div class="row"><input name="year" placeholder="Año"><input name="rating" placeholder="Nota"><input name="genres" placeholder="Géneros, separados por coma"></div>
+    <input name="badges" placeholder="Etiquetas del póster: 4K, NUEVO, Sub">
+    <div class="row"><input name="duration" placeholder="Duración"><input name="cert" placeholder="Clasificación"><input name="director" placeholder="Dirección"></div>
+    <input name="trailer" placeholder="Tráiler (enlace o iframe)">
+    <textarea name="cast" rows="4" placeholder="Reparto, uno por línea: Nombre | Personaje | URL de foto"></textarea>
+    <textarea name="downloads" rows="2" placeholder="Descargas: Nombre | enlace"></textarea>
+    <textarea name="desc" rows="3" placeholder="Descripción"></textarea>
+    <textarea name="media" rows="9" placeholder="Lista de reproducción, un video por línea:&#10;# Temporada 1&#10;Episodio 1 | https://youtu.be/ID&#10;Episodio 2 | enlace | enlace de respaldo&#10;Episodio 3 | &lt;iframe src=...&gt;&lt;/iframe&gt;"></textarea>
+    <div class="row"><button class="pri">Guardar publicación</button><button type="button" id="new">Limpiar</button></div>
+  </form>
+  <input id="lq" type="search" placeholder="Buscar en mis publicaciones">
+  <div id="list"></div>
+
+  <h3 id="atitle">Anuncios</h3>
+  <p class="mut">Se muestran en la página principal y bajo el reproductor. Se publican junto con el contenido.</p>
+  <form id="aform" class="f">
+    <input name="title" placeholder="Título del anuncio" required>
+    <div class="row">
+      <select name="type" aria-label="Tipo"><option value="banner">Banner con imagen</option><option value="text">Anuncio de texto</option><option value="code">Código HTML, script o iframe</option></select>
+      <select name="place" aria-label="Posición"><option value="top">Debajo de la portada</option><option value="middle">En medio del inicio</option><option value="bottom">Final del inicio</option><option value="watch">Debajo del reproductor</option></select>
+    </div>
+    <input name="img" type="url" placeholder="URL de la imagen (banner)">
+    <input name="url" type="url" placeholder="Enlace de destino">
+    <textarea name="text" rows="2" placeholder="Texto del anuncio (anuncio de texto)"></textarea>
+    <input name="cta" placeholder="Texto del botón, ej. Ver oferta">
+    <textarea name="code" rows="4" placeholder="Código del anuncio (AdSense, Adsterra, iframe…)"></textarea>
+    <div class="row"><label>Desde <input type="date" name="start"></label><label>Hasta <input type="date" name="end"></label><label><input type="checkbox" name="active" checked> Activo</label></div>
+    <p id="amsg" class="mut" role="status"></p>
+    <div class="row"><button class="pri">Guardar anuncio</button><button type="button" id="anew">Limpiar</button></div>
+  </form>
+  <div id="alist"></div>
+
+  <h3>Publicar cambios</h3>
+  <p class="mut">Lo que guardas queda en este navegador. Para que lo vean los visitantes, súbelo a GitHub.</p>
+  <div class="f">
+    <input id="repo" placeholder="usuario/repositorio">
+    <input id="token" type="password" placeholder="Token de GitHub (Contents: lectura y escritura)">
+    <div class="row">
+      <button id="push" class="pri">Publicar en GitHub</button>
+      <button id="reset">Descartar borrador</button>
+      <button id="exp">Descargar database.json</button>
+      <label>Importar <input id="imp" type="file" accept=".json"></label>
+    </div>
+    <p id="msg" role="status"></p>
+  </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const web=u=>/^https?:\/\//i.test(u)?u:'';
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+let posts=[],editing=null,ads=[],editingAd=null,adsOk=true;
+
+async function load(){
+  try{
+    const draft=store.get('posts');
+    if(draft){posts=JSON.parse(draft);$('#msg').textContent='Tienes un borrador sin publicar.'}
+    else{
+      const r=await fetch('database.json',{cache:'no-store'});
+      if(!r.ok) throw 0;
+      posts=await r.json();
+    }
+  }catch{$('#msg').textContent='No se pudo cargar database.json. Recarga antes de publicar.'}
+  try{
+    const dr=store.get('ads');
+    if(dr){ads=JSON.parse(dr)}
+    else{const r=await fetch('ads.json',{cache:'no-store'});if(r.ok)ads=await r.json();else if(r.status!==404)throw 0}
+  }catch{adsOk=false;$('#msg').textContent='No se pudo cargar ads.json. Los anuncios no se publicarán hasta que recargues.'}
+  render();renderAds();
+}
+function save(){store.set('posts',JSON.stringify(posts));render();$('#msg').textContent='Cambios sin publicar. Pulsa «Publicar en GitHub» para que los vean los visitantes.'}
+function render(){
+  $('#list').innerHTML=posts.filter(p=>p.title.toLowerCase().includes($('#lq').value.toLowerCase())).map(p=>`<div class="item"><span class="row">${web(p.img)?`<img loading="lazy" src="${esc(p.img)}" alt="">`:'<img alt="">'}<span>${esc(p.title)}<br><small class="mut">${esc(p.cat)}</small></span></span><span><button data-edit="${esc(p.id)}">Editar</button> <button data-dup="${esc(p.id)}">Duplicar</button> <button data-del="${esc(p.id)}">Borrar</button></span></div>`).join('');
+}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.dup){const p=posts.find(x=>x.id===t.dataset.dup);posts.unshift({...p,id:String(Date.now()),title:p.title+' (copia)'});save();return}
+  if(t.dataset.edit){
+    const p=posts.find(x=>x.id===t.dataset.edit); editing=p.id;
+    for(const k of ['title','cat','img','desc','media','backdrop','year','rating','genres','badges','duration','cert','director','trailer','cast','downloads']) $('#form').elements[k].value=p[k]||'';
+    $('#ftitle').textContent='Editar publicación'; $('#ftitle').scrollIntoView();
+  }
+  if(t.dataset.del&&t.textContent==='Borrar'){t.textContent='¿Seguro?';return}
+  if(t.dataset.del){posts=posts.filter(p=>p.id!==t.dataset.del);save()}
+});
+function clearForm(){editing=null;$('#form').reset();$('#ftitle').textContent='Nueva publicación'}
+$('#new').onclick=clearForm;
+$('#form').onsubmit=e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(e.target));
+  const i=posts.findIndex(p=>p.id===editing);
+  if(i>=0) posts[i]={...posts[i],...d}; else posts.unshift({id:String(Date.now()),...d});
+  clearForm(); save();
+};
+for(const k of ['key','repo','token']){
+  const el=$('#'+k), s=k==='token'?null:store.get(k);
+  if(s) el.value=s;
+  el.onchange=()=>{if(k!=='token')store.set(k,el.value.trim())};
+}
+
+/* TMDB */
+$('#tbtn').onclick=async()=>{
+  const key=$('#key').value.trim(), box=$('#res');
+  if(!key){box.textContent='Escribe tu API Key primero.';return}
+  try{
+    const r=await fetch(`https://api.themoviedb.org/3/search/multi?language=es-ES&append_to_response=credits,videos,release_dates,content_ratings&api_key=${encodeURIComponent(key)}&query=${encodeURIComponent($('#tq').value)}`);
+    if(!r.ok) throw 0;
+    const list=(await r.json()).results.filter(x=>x.media_type!=='person');
+    box.innerHTML=list.length?'':'Sin resultados.';
+    for(const x of list){
+      const b=document.createElement('button'), img=x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:'';
+      b.type='button';
+      b.innerHTML=`${img?`<img src="${esc(img)}" alt="">`:''}${esc(x.title||x.name)}`;
+      b.onclick=async()=>{
+        if(!editing)clearForm();
+        const f=$('#form').elements;
+        f.title.value=x.title||x.name; f.img.value=img; f.desc.value=x.overview||'';
+        f.cat.value=x.media_type==='tv'?'Series':'Películas';
+        f.backdrop.value=x.backdrop_path?'https://image.tmdb.org/t/p/w1280'+x.backdrop_path:'';
+        f.year.value=(x.release_date||x.first_air_date||'').slice(0,4);
+        f.rating.value=x.vote_average?x.vote_average.toFixed(1):'';
+        f.media.focus();
+        try{
+          const d=await (await fetch(`https://api.themoviedb.org/3/${x.media_type}/${x.id}?language=es-ES&api_key=${encodeURIComponent(key)}`)).json();
+          f.genres.value=(d.genres||[]).map(g=>g.name).join(', ');
+          const min=d.runtime||d.episode_run_time?.[0];
+          f.duration.value=min?min+' min':'';
+          f.cast.value=(d.credits?.cast||[]).slice(0,8).map(c=>[c.name,c.character,c.profile_path?'https://image.tmdb.org/t/p/w185'+c.profile_path:''].map(v=>String(v||'').replace(/\|/g,'/')).join(' | ')).join('\n');
+          f.director.value=(d.created_by?.length?d.created_by:(d.credits?.crew||[]).filter(c=>c.job==='Director')).map(c=>c.name).join(', ');
+          const v=(d.videos?.results||[]).find(v=>v.site==='YouTube'&&v.type==='Trailer');
+          f.trailer.value=v?'https://youtu.be/'+v.key:'';
+          const rs=d.release_dates?.results||d.content_ratings?.results||[];
+          const r=rs.find(r=>r.iso_3166_1==='ES')||rs.find(r=>r.iso_3166_1==='US');
+          f.cert.value=r?.rating||r?.release_dates?.find(x=>x.certification)?.certification||'';
+        }catch{}
+      };
+      box.append(b);
+    }
+  }catch{box.textContent='No se pudo buscar. Revisa la API Key y tu conexión.'}
+};
+
+/* Exportar, importar y publicar */
+$('#exp').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(posts,null,2)],{type:'application/json'}));
+  a.download='database.json'; a.click();
+};
+$('#imp').onchange=async e=>{
+  try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;posts=d;save();$('#msg').textContent='Importado.'}
+  catch{$('#msg').textContent='Ese archivo no es un database.json válido.'}
+};
+$('#push').onclick=async()=>{
+  const msg=$('#msg'),repo=$('#repo').value.trim();
+  const headers={Authorization:'Bearer '+$('#token').value.trim(),Accept:'application/vnd.github+json'};
+  msg.textContent='Publicando…';
+  const put=async(name,data)=>{
+    const url=`https://api.github.com/repos/${repo}/contents/${name}`;
+    const old=await fetch(url,{headers,cache:'no-store'});
+    if(!old.ok&&old.status!==404) throw old.status;
+    const sha=old.ok?(await old.json()).sha:undefined;
+    let bin=''; for(const b of new TextEncoder().encode(JSON.stringify(data,null,2))) bin+=String.fromCharCode(b);
+    const r=await fetch(url,{method:'PUT',headers,body:JSON.stringify({message:'Actualizar '+name,content:btoa(bin),sha})});
+    if(!r.ok) throw r.status;
+  };
+  try{
+    await put('database.json',posts);
+    if(adsOk&&(ads.length||store.get('ads'))) await put('ads.json',ads);
+    try{localStorage.removeItem('posts');localStorage.removeItem('ads')}catch{}
+    msg.textContent='Publicado. GitHub Pages tarda un par de minutos en actualizar.';
+  }catch(err){msg.textContent=`No se pudo publicar (${err}). Revisa el repositorio y el token.`}
+};
+$('#reset').onclick=()=>{
+  try{localStorage.removeItem('posts');localStorage.removeItem('ads')}catch{}
+  clearForm();clearAd(); $('#msg').textContent=''; load();
+};
+
+/* Anuncios */
+const PL={top:'Debajo de la portada',middle:'En medio del inicio',bottom:'Final del inicio',watch:'Debajo del reproductor'};
+const TY={banner:'Banner',text:'Texto',code:'Código'};
+function renderAds(){
+  $('#alist').innerHTML=ads.map(x=>`<div class="item"><span>${x.active===false?'⏸ ':''}${esc(x.title)}<br><small>${esc(PL[x.place]||x.place)} · ${esc(TY[x.type]||x.type)}${x.start||x.end?' · '+esc(x.start||'…')+' → '+esc(x.end||'…'):''}</small></span><span><button data-aedit="${esc(x.id)}">Editar</button> <button data-atoggle="${esc(x.id)}">${x.active===false?'Activar':'Pausar'}</button> <button data-adel="${esc(x.id)}">Borrar</button></span></div>`).join('')||'<p class="mut">Aún no hay anuncios.</p>';
+}
+function saveAds(){store.set('ads',JSON.stringify(ads));renderAds();$('#msg').textContent='Cambios sin publicar. Pulsa «Publicar en GitHub» para que los vean los visitantes.'}
+function clearAd(){editingAd=null;$('#aform').reset();$('#atitle').textContent='Anuncios';$('#amsg').textContent=''}
+$('#anew').onclick=clearAd;
+$('#aform').onsubmit=e=>{
+  e.preventDefault();
+  const f=new FormData(e.target),d=Object.fromEntries(f); d.active=f.has('active');
+  const need={banner:['img','Añade la URL de la imagen.'],text:['text','Escribe el texto del anuncio.'],code:['code','Pega el código del anuncio.']}[d.type];
+  if(!String(d[need[0]]||'').trim()){$('#amsg').textContent=need[1];return}
+  if(d.type!=='code'&&!d.url){$('#amsg').textContent='Añade el enlace de destino.';return}
+  if(d.start&&d.end&&d.start>d.end){$('#amsg').textContent='La fecha «Desde» debe ser anterior a «Hasta».';return}
+  const i=ads.findIndex(x=>x.id===editingAd);
+  if(i>=0) ads[i]={...ads[i],...d}; else ads.unshift({id:String(Date.now()),...d});
+  clearAd(); saveAds();
+};
+$('#alist').onclick=e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  const id=t.dataset.aedit||t.dataset.atoggle||t.dataset.adel, x=ads.find(v=>v.id===id); if(!x) return;
+  if(t.dataset.aedit){
+    editingAd=id; const el=$('#aform').elements;
+    for(const k of ['title','type','place','img','url','text','cta','code','start','end']) el[k].value=x[k]||'';
+    el.active.checked=x.active!==false; $('#atitle').textContent='Editar anuncio'; $('#atitle').scrollIntoView();
+  }
+  if(t.dataset.atoggle){x.active=x.active===false;saveAds()}
+  if(t.dataset.adel){
+    if(t.textContent!=='¿Seguro?'){t.textContent='¿Seguro?';return}
+    ads=ads.filter(v=>v.id!==id);saveAds();
+  }
+};
+$('#lq').oninput=render;
+$('#tq').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();$('#tbtn').click()}};
+load();
+</script>
+</body>
+</html>
