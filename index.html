@@ -8,12 +8,12 @@
 <meta name="theme-color" content="#0d0d10">
 <meta property="og:title" content="Mosaico"><meta property="og:description" content="Películas y series en un solo lugar."><meta property="og:type" content="website">
 <link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="manifest" href="manifest.webmanifest">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="app">
 <aside class="side"><button data-home="1"><span aria-hidden="true">⌂</span>Inicio</button><button data-cat="Todo"><span aria-hidden="true">▦</span>Biblioteca</button><button data-find="1"><span aria-hidden="true">⌕</span>Buscar</button><button data-cat="Películas"><span aria-hidden="true">🎬</span>Películas</button><button data-cat="Series"><span aria-hidden="true">📺</span>Series</button><button data-cat="Mi lista"><span aria-hidden="true">♥</span>Mi lista</button></aside>
-<header><a class="logo" href="#">Mosaico</a><input id="q" type="search" placeholder="Buscar películas y series" aria-label="Buscar"></header>
+<header><a class="logo" href="#"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#19d46a"/><path d="M200 150v212l176-106z" fill="#052612"/></svg>Mosaico</a><input id="q" type="search" placeholder="Buscar películas y series" aria-label="Buscar"></header>
 <div id="home"><div id="hero"><div class="hero sk"></div></div><div class="ad-slot" data-ad="top"></div><div id="rows"><section class="sec"><div class="strip"><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div><div class="sk skc"></div></div></section></div><div class="ad-slot" data-ad="bottom"></div></div>
 <div id="explore" hidden><nav id="cats"></nav><main class="grid" id="grid"></main></div>
 <div id="watch"></div>
@@ -60,7 +60,7 @@ function player(u){
 const tags=p=>[p.rating&&'★ '+p.rating,p.year,...(p.genres||p.cat||'').split(',')].filter(Boolean).map(t=>`<span class="tag">${esc(t)}</span>`).join('');
 const badges=p=>`<span class="badges">${(p.badges||'').split(',').filter(x=>x.trim()).map(x=>`<i>${esc(x.trim())}</i>`).join('')}</span>`;
 const art=p=>web(p.img)?`<img loading="lazy" src="${esc(p.img)}" alt="${esc(p.title)}">`:'<span class="ph"></span>';
-const card=p=>`<a class="c" href="#${esc(p.id)}"><span class="pos">${art(p)}${badges(p)}</span><b>${esc(p.title)}</b><small>${esc([p.year,p.cat].filter(Boolean).join(', '))}</small></a>`;
+const card=p=>`<a class="c" href="#${esc(p.id)}"><span class="pos">${art(p)}${badges(p)}${+p.rating?`<span class="rt">★ ${esc(p.rating)}</span>`:''}<span class="pl" aria-hidden="true"></span></span><b>${esc(p.title)}</b><small>${esc([p.year,p.cat].filter(Boolean).join(', '))}</small></a>`;
 const genresOf=p=>(p.genres||'').split(',').map(x=>x.trim()).filter(Boolean);
 const row=(title,cls,items)=>items.length?`<section class="sec"><h3>${title}<button data-scroll="-1" aria-label="Anterior">‹</button><button data-scroll="1" aria-label="Siguiente">›</button></h3><div class="strip ${cls}">${items.join('')}</div></section>`:'';
 const listBtn=p=>`<button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button>`;
@@ -80,11 +80,13 @@ function rows(){
   +row('Géneros','gen',genres.map((g,i)=>`<button data-g="${esc(g)}" style="--h:${(i*67+255)%360}">${esc(g)}<small>${posts.filter(p=>genresOf(p).includes(g)).length} título(s)</small></button>`));
 }
 
+function heroBind(){const pg=$('#hero .prog');if(pg)pg.onanimationend=()=>{slide=(slide+1)%Math.min(posts.length,6);hero()}}
 function hero(){
   const top=posts.slice(0,6),p=top[slide];
-  $('#hero').innerHTML=p?`<div class="hero" ${bg(p.backdrop||p.img)}><h2>${esc(p.title)}</h2><div class="row">${tags(p)}</div><p>${esc(p.desc)}</p>
-  <div class="row"><a class="btn pri" href="#${esc(p.id)}">▶ Ver ahora</a><button data-info="1">Más info</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button></div>
+  $('#hero').innerHTML=p?`<div class="hero" ${bg(p.backdrop||p.img)}><i class="prog"></i><h2>${esc(p.title)}</h2><div class="row">${tags(p)}</div><p>${esc(p.desc)}</p>
+  <div class="row"><a class="btn pri" href="#${esc(p.id)}/play">▶ Ver ahora</a><button data-info="1">Más info</button><button data-list="${esc(p.id)}">${mine.includes(p.id)?'✓ En mi lista':'+ Mi lista'}</button></div>
   <div class="thumbs">${top.map((x,i)=>`<button data-slide="${i}" class="${i===slide?'on':''}" ${bg(x.backdrop||x.img)} aria-label="${esc(x.title)}"></button>`).join('')}</div></div>`:'';
+  heroBind();
 }
 let ads=[];
 function adNode(a){
@@ -203,11 +205,6 @@ document.addEventListener('click',ev=>{
   }
 });
 $('#q').oninput=()=>{location.hash==='#explorar'?grid():location.hash='explorar'};
-if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{
-  const n=Math.min(posts.length,6);
-  if(n<2||location.hash||document.hidden||$('#hero').matches(':hover')||$('#hero').contains(document.activeElement))return;
-  slide=(slide+1)%n;hero();
-},7000);
 addEventListener('hashchange',route);
 document.addEventListener('error',ev=>{const i=ev.target;if(i.tagName==='IMG'){const s=document.createElement('span');s.className='ph';i.replaceWith(s)}},true);
 addEventListener('keydown',ev=>{if(ev.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){ev.preventDefault();$('#q').focus()}});
